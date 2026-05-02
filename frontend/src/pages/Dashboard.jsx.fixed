@@ -1,0 +1,228 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import StatsGrid from './components/StatsGrid';
+import RecentSessions from './components/RecentSessions';
+import TaskManager from './components/TaskManager';
+import SessionControls from './components/SessionControls';
+
+import { useAuth } from '../contexts/AuthContext';
+import { useTasks } from '../contexts/TaskContext';
+import statsService from '../services/stats.js';
+import StudyMonitor from '../components/StudyMonitor';
+import useProductivityMonitor from '../hooks/useProductivityMonitor.js';
+
+const Dashboard = () => {
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const { tasks, addTask, toggleTask } = useTasks();
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [sessionStatus, setSessionStatus] = useState('idle');
+  const [sessionError, setSessionError] = useState(null);
+  const [sessionActive, setSessionActive] = useState(false);
+  const navigate = useNavigate();
+  
+  // Productivity monitor - fixed destructuring
+  const {
+    workTime, idleTime, totalTime, focusScore, faceDetected,
+    currentState, alerts, isTracking,
+    isDrowsy, drowsyTime, earValue,
+    videoRef,
+    startTracking, stopTracking, resetTracker, toggleAiMonitor
+  } = useProductivityMonitor();
+
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      const data = await statsService.getDashboardData();
+      setDashboardData(data);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to fetch dashboard data:', err);
+      setError('Failed to load dashboard data');
+      // Mock data for demo
+      setDashboardData({
+        totalWorkTimeHours: 12.5,
+        totalIdleTimeHours: 2.3,
+        averageFocusScore: 87,
+        recentSessions: [
+          {
+            id: '1',
+            startTime: new Date(Date.now() - 86400000).toISOString(),
+            durationMin: 45,
+            focusScore: 92
+          },
+          {
+            id: '2',
+            startTime: new Date(Date.now() - 2*86400000).toISOString(),
+            durationMin: 120,
+            focusScore: 78
+          }
+        ]
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleStartSession = async () => {
+    try {
+      setSessionError(null);
+      const data = await statsService.startSession();
+      setSessionStatus('active');
+      setSessionActive(true);
+      startTracking();
+      resetTracker();
+    } catch (err) {
+      setSessionError('Failed to start session');
+      console.error(err);
+    }
+  };
+
+  const handleEndSession = async () => {
+    try {
+      setSessionError(null);
+      await statsService.endSession(workTime, idleTime, focusScore, drowsyTime);
+      setSessionStatus('idle');
+      setSessionActive(false);
+      stopTracking();
+      fetchDashboardData(); // Refresh recent sessions
+    } catch (err) {
+      setSessionError('Failed to end session');
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchDashboardData();
+    }
+  }, [isAuthenticated]);
+
+  const completedTasks = useMemo(() => tasks.filter(t => t.completed).length, [tasks]);
+  const totalTasks = useMemo(() => tasks.length, [tasks]);
+
+  const handleAddTask = (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const title = formData.get('task').trim();
+    if (title) {
+      addTask(title);
+      e.target.reset();
+    }
+  };
+
+  const handleToggleTask = (id) => {
+    toggleTask(id);
+  };
+
+  const refreshData = () => {
+    fetchDashboardData();
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-slate-50">
+        <div className="text-xl font-semibold text-gray-600">Loading...</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    navigate('/login');
+    return null;
+  }
+
+  return (
+    <div className="space-y-12">
+      {/* Header */}
+      <div className="pt-8">
+        <h1 className="text-4xl md:text-5xl font-black bg-gradient-to-r from-gray-900 to-slate-900 bg-clip-text text-transparent mb-4">
+          Welcome back, {user?.name || 'User'}
+        </h1>
+        <p className="text-xl text-gray-600 max-w-2xl">
+          Here's what's happening with your productivity today. Start a session or manage your tasks.
+        </p>
+      </div>
+
+      {error && (
+        <div className="p-6 bg-red-50 border border-red-200 rounded-3xl text-red-800">
+          {error}
+        </div>
+      )}
+
+      {/* Loading */}
+      {loading && (
+        <div className="flex items-center justify-center py-20">
+          <div className="text-xl text-gray-600">Loading dashboard...</div>
+        </div>
+      )}
+
+      {/* Session Controls */}
+      <SessionControls 
+        sessionActive={sessionActive}
+        sessionStatus={sessionStatus}
+        sessionError={sessionError}
+        onStartSession={handleStartSession}
+        onEndSession={handleEndSession}
+        currentState={currentState}
+        isTracking={isTracking}
+        focusScore={focusScore}
+        workTime={workTime}
+        idleTime={idleTime}
+        isDrowsy={isDrowsy}
+        drowsyTime={drowsyTime}
+        earValue={earValue}
+        alerts={alerts}
+        videoRef={videoRef}
+        toggleAiMonitor={toggleAiMonitor}
+      />
+
+      {/* Direct StudyMonitor for reliability */}
+      {isTracking && (
+        <div className="mx-auto max-w-sm">
+          <StudyMonitor
+            isActive={true}
+            facePresent={faceDetected}
+            currentState={currentState}
+            focusScore={focusScore}
+            isDrowsy={isDrowsy}
+            drowsyTime={drowsyTime}
+            earValue={earValue}
+            alerts={alerts}
+            onToggleCam={toggleAiMonitor}
+            videoRef={videoRef}
+          />
+        </div>
+      )}
+
+      {/* Stats & Tasks */}
+      {!loading && (
+        <div className="grid lg:grid-cols-2 gap-8">
+          <div className="lg:col-span-1 space-y-8">
+            <StatsGrid 
+              dashboardData={dashboardData} 
+              completedTasks={completedTasks} 
+              totalTasks={totalTasks}
+            />
+          </div>
+          <div className="space-y-8">
+            <TaskManager 
+              tasks={tasks.slice(0, 5)} 
+              onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
+            />
+            <RecentSessions 
+              dashboardData={dashboardData} 
+              onRefreshData={refreshData}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Dashboard;
+

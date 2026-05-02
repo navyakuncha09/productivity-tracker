@@ -1,0 +1,46 @@
+{
+  // Auto-generated VS Code launch configurations for this workspace
+  // - "Launch Backend (Node)" starts the backend with the debugger enabled
+  // - "Attach to Backend" attaches to an already-running Node process (useful when starting with nodemon)
+  // - "Launch Frontend (Chrome)" opens the Vite app in a new Chrome window and attaches the debugger
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch Backend (Node)",
+      "type": "pwa-node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/backend",
+      "program": "${workspaceFolder}/backend/server.js",
+      "runtimeArgs": ["--inspect=9229"],
+      "console": "integratedTerminal",
+      "env": {
+        "NODE_ENV": "development"
+      }
+    },
+    {
+      "name": "Attach to Backend (port 9229)",
+      "type": "pwa-node",
+      "request": "attach",
+      "port": 9229,
+      "restart": true,
+      "localRoot": "${workspaceFolder}/backend",
+      "remoteRoot": null
+    },
+    {
+      "name": "Launch Frontend (Chrome)",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend",
+      "runtimeExecutable": "/usr/bin/google-chrome",
+      "runtimeArgs": [
+        "--new-window",
+        "--user-data-dir=${workspaceFolder}/.vscode/chrome"
+      ],
+      "presentation": {
+        "group": "frontend",
+        "order": 1
+      }
+    }
+  ]
+}
